@@ -1,0 +1,176 @@
+{
+    "township_name": "上海市静安区北站街道",
+    "province_name": "上海市",
+    "province_adcode": "310000",
+    "city_name": "上海市",
+    "city_adcode": "310000",
+    "city_code": "021",
+    "district_name": "静安区",
+    "district_adcode": "310106",
+    "township_adcode": "310106007000",
+    "township_level": "street",
+    "center_lnglat": [
+        121.4586,
+        31.2421
+    ],
+    "border_points": [
+        [
+            121.4520,
+            31.2460
+        ],
+        [
+            121.4630,
+            31.2472
+        ],
+        [
+            121.4665,
+            31.2405
+        ],
+        [
+            121.4542,
+            31.2378
+        ],
+        [
+            121.4520,
+            31.2460
+        ]
+    ],
+    "road_info": {
+        "oneway_roads": [
+            {
+                "road_name": "永兴路",
+                "center_point": [
+                    121.4562,
+                    31.2430
+                ],
+                "direction_angle": 90,
+                "direction_desc": "西→东单向通行"
+            }
+        ],
+        "traffic_lights": [
+            {
+                "cross_name": "中兴路×共和新路路口",
+                "point": [
+                    121.4575,
+                    31.2426
+                ]
+            }
+        ]
+    },
+    "community_info": [
+        {
+            "name": "XX小区",
+            "address": "XX路XX号",
+            "center_point": [
+                121.123,
+                31.123
+            ],
+            "entrance_points": [
+                [
+                    121.123,
+                    31.123
+                ],
+                [
+                    121.123,
+                    31.123
+                ]
+            ]
+        }
+    ],
+    "commercial_info": [
+        {
+            "name": "XX商铺",
+            "address": "XX路XX号",
+            "point": [
+                121.123,
+                31.123
+            ],
+            "commercial_type": "沿街商铺"
+        }
+    ],
+    "public_service_info": [
+        {
+            "name": "XX中学",
+            "address": "XX路XX号",
+            "point": [
+                121.123,
+                31.123
+            ],
+            "service_type": "学校和图书馆"
+        }
+    ],
+    "traffic_info": {
+        "subway_station": [
+            {
+                "station_name": "中兴路站",
+                "lines": [
+                    "8号线"
+                ],
+                "point": [
+                    121.123,
+                    31.123
+                ],
+                "business_hours": "首班车05:30 末班车23:25"
+            }
+        ],
+        "bus_station": [
+            {
+                "station_name": "芷江西路共和新路",
+                "point": [
+                    121.123,
+                    31.123
+                ],
+                "lines": [
+                    "95路",
+                    "723路"
+                ],
+                "bus_lines": [
+                    "95路",
+                    "723路"
+                ]
+            }
+        ],
+        "subway_lines": [
+            {
+                "line_name": "8号线",
+                "start_end": "沈杜公路↔市光路",
+                "path_points": [
+                    [
+                        121.123,
+                        31.123
+                    ],
+                    [
+                        121.123,
+                        31.123
+                    ]
+                ]
+            }
+        ]
+    },
+    "non_bicycle_restriction": [
+        {
+            "road_name": "西藏北路（海宁路-天目中路）",
+            "road_level": "主干道",
+            "restriction_type": "全天禁行",
+            "restriction_time": "全天24小时",
+            "restriction_direction": "双向",
+            "authority": "上海市公安局静安分局交警支队",
+            "effective_date": "2024-01-01",
+            "path_points": [
+                [
+                    121.4630,
+                    31.2490
+                ],
+                [
+                    121.4645,
+                    31.2450
+                ],
+                [
+                    121.4660,
+                    31.2410
+                ]
+            ],
+            "is_within_township": true
+        }
+    ]
+}
