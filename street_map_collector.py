@@ -5,7 +5,8 @@ import json
 import time
 import math
 import datetime
-from typing import Dict, List, Tuple, Any, Optional
+from collections import deque
+from typing import Dict, List, Tuple, Any, Optional, Set
 
 import requests
 from shapely.geometry import Polygon, Point, MultiPoint
@@ -277,6 +278,193 @@ class StreetMapCollector:
         final_poly = Polygon(border_points) if len(border_points) >= 3 else hull
         return border_points, final_poly
 
+    def _check_name_match(self, target_name: str, township_here: str) -> bool:
+        if not township_here:
+            return False
+        if target_name in township_here or township_here in target_name:
+            return True
+        tn = target_name.replace('街道', '').replace('镇', '').replace('乡', '')
+        th = township_here.replace('街道', '').replace('镇', '').replace('乡', '')
+        return tn == th
+
+    def _rebuild_current_hull(self, inside_points: List[Tuple[float, float]],
+                              boundary_points: List[Tuple[float, float]]) -> Optional[Polygon]:
+        all_pts = list(inside_points) + list(boundary_points)
+        if len(all_pts) < 3:
+            return None
+        mp = MultiPoint([(p[0], p[1]) for p in all_pts])
+        hull = mp.convex_hull
+        if isinstance(hull, Polygon):
+            try:
+                centroid = hull.centroid
+                padded_coords = []
+                for x, y in hull.exterior.coords:
+                    dx = (x - centroid.x) * (1 + 0.1)
+                    dy = (y - centroid.y) * (1 + 0.1)
+                    padded_coords.append((centroid.x + dx, centroid.y + dy))
+                return Polygon(padded_coords)
+            except Exception:
+                return hull
+        return None if not isinstance(hull, Polygon) else hull
+
+    def _estimate_township_border_by_probe_2(
+        self,
+        center_lng: float,
+        center_lat: float,
+        target_name: str,
+        district_polygon: Optional[Polygon] = None,
+        initial_radius_m: float = 1000.0,
+        min_radius_m: Optional[float] = None,
+        points_per_ring: int = 6,
+        max_depth: int = 10,
+        max_binary_depth: int = 10,
+    ) -> Tuple[List[List[float]], Polygon]:
+        if min_radius_m is None:
+            min_radius_m = initial_radius_m / 16.0
+
+        center_pt = (float(center_lng), float(center_lat))
+        inside_points: List[Tuple[float, float]] = [center_pt]
+        boundary_points: List[Tuple[float, float]] = []
+        visited: Set[Tuple[float, float, int]] = set()
+        queue = deque()
+        queue.append((center_pt, 0))
+
+        current_hull = self._rebuild_current_hull(inside_points, boundary_points)
+        hull_rebuild_counter = 0
+        api_call_count = 0
+
+        def _quick_in_poly(lng: float, lat: float, poly: Optional[Polygon]) -> bool:
+            if poly is None:
+                return True
+            pt = Point(lng, lat)
+            if poly.contains(pt):
+                return True
+            return poly.distance(pt) <= 1e-5
+
+        def _quick_in_district(lng: float, lat: float) -> bool:
+            if district_polygon is None:
+                return True
+            return _quick_in_poly(lng, lat, district_polygon)
+
+        while queue:
+            base_pt, depth = queue.popleft()
+            if depth >= max_depth:
+                continue
+
+            base_lng, base_lat = base_pt
+            for i in range(points_per_ring):
+                angle = 2 * math.pi * i / points_per_ring
+
+                visited_key = (round(base_lng, 6), round(base_lat, 6), round(math.degrees(angle)) % 360)
+                if visited_key in visited:
+                    continue
+                visited.add(visited_key)
+
+                dx = initial_radius_m * math.cos(angle)
+                dy = initial_radius_m * math.sin(angle)
+                probe_lng, probe_lat = self._haversine_offset(base_lng, base_lat, dx, dy)
+
+                if not _quick_in_district(probe_lng, probe_lat):
+                    continue
+
+                if current_hull and _quick_in_poly(probe_lng, probe_lat, current_hull):
+                    continue
+
+                township_here = self._get_township_name_at_point(probe_lng, probe_lat)
+                api_call_count += 1
+                is_inside = self._check_name_match(target_name, township_here or '')
+
+                if is_inside:
+                    inside_points.append((probe_lng, probe_lat))
+                    queue.append(((probe_lng, probe_lat), depth + 1))
+                    hull_rebuild_counter += 1
+                else:
+                    low_lng, low_lat = base_lng, base_lat
+                    high_lng, high_lat = probe_lng, probe_lat
+                    cur_step = initial_radius_m
+
+                    for _ in range(max_binary_depth):
+                        cur_step = cur_step / 2.0
+                        if cur_step < min_radius_m:
+                            break
+
+                        mid_lng, mid_lat = self._haversine_offset(low_lng, low_lat,
+                                                                  cur_step * math.cos(angle),
+                                                                  cur_step * math.sin(angle))
+
+                        if not _quick_in_district(mid_lng, mid_lat):
+                            high_lng, high_lat = mid_lng, mid_lat
+                            continue
+
+                        if current_hull and _quick_in_poly(mid_lng, mid_lat, current_hull):
+                            low_lng, low_lat = mid_lng, mid_lat
+                            continue
+
+                        mid_township = self._get_township_name_at_point(mid_lng, mid_lat)
+                        api_call_count += 1
+                        if self._check_name_match(target_name, mid_township or ''):
+                            low_lng, low_lat = mid_lng, mid_lat
+                        else:
+                            high_lng, high_lat = mid_lng, mid_lat
+
+                    boundary_points.append((low_lng, low_lat))
+                    hull_rebuild_counter += 1
+
+                if hull_rebuild_counter >= 10:
+                    current_hull = self._rebuild_current_hull(inside_points, boundary_points)
+                    hull_rebuild_counter = 0
+
+        if current_hull is None:
+            current_hull = self._rebuild_current_hull(inside_points, boundary_points)
+
+        all_pts = inside_points + boundary_points
+        if len(all_pts) >= 3:
+            hull = self._concave_hull([(p[0], p[1]) for p in all_pts], padding_ratio=0.1)
+        else:
+            hull = None
+
+        if hull is None:
+            fallback_r = initial_radius_m
+            fb = []
+            for i in range(48):
+                a = 2 * math.pi * i / 48
+                dx = fallback_r * math.cos(a)
+                dy = fallback_r * math.sin(a)
+                lng, lat = self._haversine_offset(center_lng, center_lat, dx, dy)
+                fb.append([lng, lat])
+            fb.append(fb[0][:])
+            hull = Polygon(fb)
+
+        if district_polygon is not None and hull is not None:
+            try:
+                clipped = hull.intersection(district_polygon)
+                if clipped.is_empty:
+                    clipped = hull
+                if isinstance(clipped, Polygon):
+                    hull = clipped
+                elif hasattr(clipped, 'geoms'):
+                    largest = max(clipped.geoms, key=lambda g: g.area)
+                    hull = largest
+            except Exception:
+                pass
+
+        if isinstance(hull, Polygon):
+            coords = list(hull.exterior.coords)
+            border_points = [[x, y] for x, y in coords]
+        else:
+            border_points = [[center_lng, center_lat]]
+
+        if len(border_points) >= 3 and (
+            border_points[0][0] != border_points[-1][0]
+            or border_points[0][1] != border_points[-1][1]
+        ):
+            border_points.append(border_points[0][:])
+
+        final_poly = Polygon(border_points) if len(border_points) >= 3 else hull
+        print(f'[INFO] probe_v2 API调用次数={api_call_count}, '
+              f'内部点={len(inside_points)}, 边界点={len(boundary_points)}')
+        return border_points, final_poly
+
     def _collect_district_subdistricts(self, district_adcode: str) -> List[Dict]:
         try:
             data = self._api_district(district_adcode, subdistrict=3, extensions='base')
@@ -300,6 +488,7 @@ class StreetMapCollector:
         districts = data.get('districts') or []
         if not districts:
             raise ValueError(f'未找到行政区划：{township_name}')
+        d = None
         if len(districts) > 1:
             for _d in districts:
                 if d.get('citycode') == '021':
@@ -307,6 +496,8 @@ class StreetMapCollector:
                     break
                 else:
                     continue
+            if d is None:
+                d = districts[0]
         else:
             d = districts[0]
 
