@@ -315,12 +315,12 @@ class StreetMapCollector:
         district_polygon: Optional[Polygon] = None,
         initial_radius_m: float = 1000.0,
         min_radius_m: Optional[float] = None,
-        points_per_ring: int = 6,
-        max_depth: int = 10,
+        points_per_ring: int = 16,
+        max_depth: int = 16,
         max_binary_depth: int = 10,
     ) -> Tuple[List[List[float]], Polygon]:
         if min_radius_m is None:
-            min_radius_m = initial_radius_m / 16.0
+            min_radius_m = initial_radius_m / 32.0
 
         center_pt = (float(center_lng), float(center_lat))
         inside_points: List[Tuple[float, float]] = [center_pt]
@@ -355,7 +355,7 @@ class StreetMapCollector:
             for i in range(points_per_ring):
                 angle = 2 * math.pi * i / points_per_ring
 
-                visited_key = (round(base_lng, 6), round(base_lat, 6), round(math.degrees(angle)) % 360)
+                visited_key = (round(base_lng, 6), round(base_lat, 6), round(math.degrees(angle)) % 360, 1)
                 if visited_key in visited:
                     continue
                 visited.add(visited_key)
@@ -419,7 +419,7 @@ class StreetMapCollector:
 
         all_pts = inside_points + boundary_points
         if len(all_pts) >= 3:
-            hull = self._concave_hull([(p[0], p[1]) for p in all_pts], padding_ratio=0.1)
+            hull = self._concave_hull([(p[0], p[1]) for p in all_pts], padding_ratio=0.05)
         else:
             hull = None
 
@@ -559,15 +559,19 @@ class StreetMapCollector:
                 raise ValueError(f'无法获取街镇中心点坐标：{township_name}')
 
             print(f'[INFO] 高德district接口未返回{township_name}的polyline，启动备用探测方案...')
-            border_points, polygon = self._estimate_township_border_by_probe(
-                center_lng=center_lnglat[0],
-                center_lat=center_lnglat[1],
+            probe_center_lng, probe_center_lat = self._haversine_offset(
+                center_lnglat[0], center_lnglat[1], -700, -700
+            )
+            border_points, polygon = self._estimate_township_border_by_probe_2(
+                center_lng=probe_center_lng,
+                center_lat=probe_center_lat,
                 target_name=township_name,
                 district_polygon=district_poly,
             )
             print(f'[INFO] 备用方案完成，探测到边界点数={len(border_points)}')
 
-        if center_lnglat == [0, 0] and border_points:
+        # if center_lnglat == [0, 0] and border_points:
+        if border_points:
             centroid = Polygon(border_points).centroid
             center_lnglat = [centroid.x, centroid.y]
 

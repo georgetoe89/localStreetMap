@@ -14,4 +14,4 @@ if __name__ == '__main__':
     print(f'  中心点: {info1["center_lnglat"]}')
     print(f'  所属区县: {info1["district_name"]} ({info1["district_adcode"]})')
     print(f'  边界点数: {len(info1["border_points"])}')
-    print()
+    print(f'  边界点: {info1["border_points"]}')
