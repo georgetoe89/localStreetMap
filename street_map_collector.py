@@ -15,8 +15,6 @@ from shapely.ops import unary_union
 
 class StreetMapCollector:
 
-    AMAP_WEB_KEY = os.getenv('AMAP_WEB_KEY', '')
-
     REQUEST_TIMEOUT = 15
     RETRY_TIMES = 3
     RETRY_SLEEP = [3, 3, 5]
@@ -38,7 +36,7 @@ class StreetMapCollector:
         'park':           ['140800', '140801'],
         'attraction':     ['110100', '110200', '110300'],
         'traffic_light':  ['190300'],
-    }
+    }  # POI分类编码: https://lbs.amap.com/api/webservice/download/
 
     COMMERCIAL_TYPE_MAP = {
         'street_shop': '沿街商铺',
@@ -59,6 +57,8 @@ class StreetMapCollector:
     def __init__(self, output_dir: Optional[str] = None, amap_web_key: Optional[str] = None):
         if amap_web_key:
             self.AMAP_WEB_KEY = amap_web_key
+        else:
+            self.AMAP_WEB_KEY = os.getenv('AMAP_WEB_KEY', '')
         self._last_request_time = 0
         self._township_info: Optional[Dict] = None
         self._border_polygon: Optional[Polygon] = None
